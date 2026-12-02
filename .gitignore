@@ -1,0 +1,18 @@
+# Credentials — never commit real API keys
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# Runtime outputs
+*.log
+arbitrage_results.csv
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

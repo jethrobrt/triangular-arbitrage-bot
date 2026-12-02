@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Binance Arbitrage Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/react@18/umd/react.development.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios@1.6.7/dist/axios.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body className="bg-gray-100 font-sans">
+    <div id="root"></div>
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const App = () => {
+            const [portfolio, setPortfolio] = useState({});
+            const [results, setResults] = useState([]);
+            const [logs, setLogs] = useState([]);
+            const [settings, setSettings] = useState({
+                scan_interval: 2.0,
+                max_spread: 0.5,
+                slippage_factor: 0.005
+            });
+            const [formSettings, setFormSettings] = useState({
+                scan_interval: 2.0,
+                max_spread: 0.5,
+                slippage_factor: 0.005
+            });
+            const [status, setStatus] = useState('');
+
+            // Fetch portfolio data
+            const fetchPortfolio = async () => {
+                try {
+                    const response = await axios.get('http://localhost:8000/portfolio');
+                    setPortfolio(response.data);
+                } catch (error) {
+                    console.error('Error fetching portfolio:', error);
+                }
+            };
+
+            // Fetch arbitrage results
+            const fetchResults = async () => {
+                try {
+                    const response = await axios.get('http://localhost:8000/results');
+                    setResults(response.data);
+                } catch (error) {
+                    console.error('Error fetching results:', error);
+                }
+            };
+
+            // Fetch logs
+            const fetchLogs = async () => {
+                try {
+                    const response = await axios.get('http://localhost:8000/logs');
+                    setLogs(response.data.logs);
+                } catch (error) {
+                    console.error('Error fetching logs:', error);
+                }
+            };
+
+            // Fetch current settings (only update settings, not formSettings)
+            const fetchSettings = async () => {
+                try {
+                    const response = await axios.get('http://localhost:8000/settings');
+                    setSettings(response.data);
+                } catch (error) {
+                    console.error('Error fetching settings:', error);
+                }
+            };
+
+            // Update settings
+            const updateSettings = async () => {
+                // Validate inputs
+                if (formSettings.scan_interval <= 0) {
+                    setStatus('Error: Scan Interval harus lebih besar dari 0');
+                    setTimeout(() => setStatus(''), 5000);
+                    return;
+                }
+                if (formSettings.max_spread < 0) {
+                    setStatus('Error: Max Spread tidak boleh negatif');
+                    setTimeout(() => setStatus(''), 5000);
+                    return;
+                }
+                if (formSettings.slippage_factor < 0) {
+                    setStatus('Error: Slippage Factor tidak boleh negatif');
+                    setTimeout(() => setStatus(''), 5000);
+                    return;
+                }
+
+                try {
+                    await axios.post('http://localhost:8000/settings', formSettings);
+                    setStatus('Pengaturan berhasil diperbarui!');
+                    fetchSettings(); // Update settings display after save
+                    setTimeout(() => setStatus(''), 3000);
+                } catch (error) {
+                    setStatus(`Gagal memperbarui pengaturan: ${error.response?.data?.error || error.message}`);
+                    setTimeout(() => setStatus(''), 5000);
+                }
+            };
+
+            // Handle form input changes
+            const handleInputChange = (e) => {
+                const { name, value } = e.target;
+                const parsedValue = parseFloat(value);
+                if (!isNaN(parsedValue)) {
+                    setFormSettings({ ...formSettings, [name]: parsedValue });
+                }
+            };
+
+            // Poll data every 2 seconds
+            useEffect(() => {
+                fetchPortfolio();
+                fetchResults();
+                fetchLogs();
+                fetchSettings();
+                const interval = setInterval(() => {
+                    fetchPortfolio();
+                    fetchResults();
+                    fetchLogs();
+                    fetchSettings();
+                }, 2000);
+                return () => clearInterval(interval);
+            }, []);
+
+            return (
+                <div className="container mx-auto p-4">
+                    <h1 className="text-3xl font-bold mb-6 text-center">Arbitrage Dashboard</h1>
+
+                    {/* Settings Form */}
+                    <div className="mb-8">
+                        <h2 className="text-2xl font-semibold mb-4">Pengaturan</h2>
+                        <div className="bg-white shadow-md rounded-lg p-4">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700">Scan Interval (detik)</label>
+                                    <input
+                                        type="number"
+                                        name="scan_interval"
+                                        value={formSettings.scan_interval}
+                                        onChange={handleInputChange}
+                                        min="0.1"
+                                        step="0.1"
+                                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700">Max Spread (%)</label>
+                                    <input
+                                        type="number"
+                                        name="max_spread"
+                                        value={formSettings.max_spread}
+                                        onChange={handleInputChange}
+                                        min="0"
+                                        step="0.1"
+                                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700">Slippage Factor</label>
+                                    <input
+                                        type="number"
+                                        name="slippage_factor"
+                                        value={formSettings.slippage_factor}
+                                        onChange={handleInputChange}
+                                        min="0"
+                                        step="0.001"
+                                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2"
+                                    />
+                                </div>
+                            </div>
+                            <button
+                                onClick={updateSettings}
+                                className="mt-4 bg-blue-500 text-white px-4 py-2 rounded-md hover:bg-blue-600"
+                            >
+                                Simpan Pengaturan
+                            </button>
+                            {status && (
+                                <p className={`mt-2 text-sm ${status.includes('Error') || status.includes('Gagal') ? 'text-red-600' : 'text-green-600'}`}>
+                                    {status}
+                                </p>
+                            )}
+                            <div className="mt-4">
+                                <h3 className="text-lg font-medium">Pengaturan Saat Ini:</h3>
+                                <p>Scan Interval: {settings.scan_interval} detik</p>
+                                <p>Max Spread: {settings.max_spread}%</p>
+                                <p>Slippage Factor: {settings.slippage_factor}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Portfolio Table */}
+                    <div className="mb-8">
+                        <h2 className="text-2xl font-semibold mb-4">Portfolio</h2>
+                        <div className="bg-white shadow-md rounded-lg overflow-hidden">
+                            <table className="min-w-full divide-y divide-gray-200">
+                                <thead className="bg-gray-50">
+                                    <tr>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Asset</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Balance</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="bg-white divide-y divide-gray-200">
+                                    {Object.entries(portfolio).map(([asset, balance]) => (
+                                        <tr key={asset}>
+                                            <td className="px-6 py-4 whitespace-nowrap">{asset}</td>
+                                            <td className="px-6 py-4 whitespace-nowrap">{balance.toFixed(6)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    {/* Arbitrage Results Table */}
+                    <div className="mb-8">
+                        <h2 className="text-2xl font-semibold mb-4">Arbitrage Results</h2>
+                        <div className="bg-white shadow-md rounded-lg overflow-hidden">
+                            <table className="min-w-full divide-y divide-gray-200">
+                                <thead className="bg-gray-50">
+                                    <tr>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Timestamp</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Triplet</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Direction</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Profit (USD)</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Profit (%)</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="bg-white divide-y divide-gray-200">
+                                    {results.map((result, index) => (
+                                        <tr key={index}>
+                                            <td className="px-6 py-4 whitespace-nowrap">{result.Timestamp}</td>
+                                            <td className="px-6 py-4 whitespace-nowrap">{result.Triplet}</td>
+                                            <td className="px-6 py-4 whitespace-nowrap">{result.Direction}</td>
+                                            <td className="px-6 py-4 whitespace-nowrap">{result.Profit_USD}</td>
+                                            <td className="px-6 py-4 whitespace-nowrap">{result.Profit_Percent}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    {/* Logs Panel */}
+                    <div>
+                        <h2 className="text-2xl font-semibold mb-4">Logs</h2>
+                        <div className="bg-white shadow-md rounded-lg p-4 max-h-96 overflow-y-auto">
+                            {logs.map((log, index) => (
+                                <p key={index} className="text-sm text-gray-700">{log}</p>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
